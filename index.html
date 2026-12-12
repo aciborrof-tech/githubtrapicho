@@ -1098,6 +1098,232 @@ const endObserver = new IntersectionObserver((entries) => {
 endObserver.observe(endSentinel);
 
 /* =========================================
+   DIAGNÓSTICO DE AUDIO - INFORME
+========================================= */
+
+(() => {
+    const diagnosticLog = [];
+    const diagnosticStart = new Date();
+
+    function logAudio(message, details = {}) {
+        const entry = {
+            time: new Date().toLocaleTimeString(),
+            message,
+            ...details
+        };
+
+        diagnosticLog.push(entry);
+        console.log("[DIAGNÓSTICO AUDIO]", entry);
+    }
+
+    const audioElements = [
+        bathroomMusic,
+        music,
+        pageSound,
+        introMusic,
+        lightSound
+    ];
+
+    // Registrar errores y estados de todos los audios.
+    audioElements.forEach(audio => {
+        if (!audio) return;
+
+        [
+            "loadstart",
+            "loadedmetadata",
+            "canplay",
+            "playing",
+            "pause",
+            "ended",
+            "stalled",
+            "waiting",
+            "error"
+        ].forEach(eventName => {
+            audio.addEventListener(eventName, () => {
+                logAudio(`Evento ${eventName}: ${audio.id}`, {
+                    src: audio.currentSrc || audio.src,
+                    paused: audio.paused,
+                    readyState: audio.readyState,
+                    networkState: audio.networkState,
+                    errorCode: audio.error?.code || null,
+                    errorMessage: audio.error?.message || null
+                });
+            });
+        });
+    });
+
+    // Registrar los intentos reales de reproducción y sus rechazos.
+    const originalPlay = HTMLMediaElement.prototype.play;
+
+    HTMLMediaElement.prototype.play = function (...args) {
+        const element = this;
+
+        logAudio(`Intento de reproducción: ${element.id || element.tagName}`, {
+            src: element.currentSrc || element.src,
+            volume: element.volume,
+            muted: element.muted
+        });
+
+        let result;
+
+        try {
+            result = originalPlay.apply(element, args);
+        } catch (error) {
+            logAudio(`Error inmediato en play(): ${element.id}`, {
+                error: error.name + ": " + error.message
+            });
+            throw error;
+        }
+
+        if (result && typeof result.then === "function") {
+            result.then(() => {
+                logAudio(`REPRODUCCIÓN INICIADA: ${element.id}`, {
+                    src: element.currentSrc || element.src
+                });
+            }).catch(error => {
+                logAudio(`REPRODUCCIÓN RECHAZADA: ${element.id}`, {
+                    error: error.name + ": " + error.message,
+                    src: element.currentSrc || element.src
+                });
+            });
+        }
+
+        return result;
+    };
+
+    // Comprobar si los archivos existen y se pueden descargar.
+    async function checkAudioFile(audio) {
+        const url = new URL(audio.getAttribute("src"), document.baseURI);
+
+        try {
+            const response = await fetch(url.href, {
+                method: "HEAD",
+                cache: "no-store"
+            });
+
+            const result = {
+                audio: audio.id,
+                url: url.href,
+                status: response.status,
+                ok: response.ok,
+                contentType: response.headers.get("content-type"),
+                contentLength: response.headers.get("content-length")
+            };
+
+            logAudio(`Comprobación de archivo: ${audio.id}`, result);
+            return result;
+
+        } catch (error) {
+            const result = {
+                audio: audio.id,
+                url: url.href,
+                ok: false,
+                error: error.name + ": " + error.message
+            };
+
+            logAudio(`NO SE PUDO COMPROBAR: ${audio.id}`, result);
+            return result;
+        }
+    }
+
+    window.addEventListener("unhandledrejection", event => {
+        logAudio("Promesa rechazada sin gestionar", {
+            error: String(event.reason)
+        });
+    });
+
+    // Panel para generar y descargar el informe.
+    const panel = document.createElement("div");
+    panel.id = "audioDiagnosticPanel";
+
+    panel.style.cssText = `
+        position: fixed;
+        z-index: 999999;
+        bottom: 12px;
+        right: 12px;
+        max-width: 90vw;
+        background: #171717;
+        color: white;
+        padding: 12px;
+        border: 1px solid #aaa;
+        border-radius: 8px;
+        font: 13px Arial, sans-serif;
+    `;
+
+    const button = document.createElement("button");
+    button.textContent = "GENERAR INFORME DE AUDIO";
+    button.style.cssText = `
+        padding: 10px;
+        cursor: pointer;
+        font-weight: bold;
+    `;
+
+    const status = document.createElement("div");
+    status.textContent = "Diagnóstico preparado. Reproduce la web normalmente.";
+    status.style.marginTop = "8px";
+
+    panel.append(button, status);
+    document.body.appendChild(panel);
+
+    button.addEventListener("click", async () => {
+        button.disabled = true;
+        status.textContent = "Comprobando archivos de audio...";
+
+        const files = await Promise.all([
+            checkAudioFile(bathroomMusic),
+            checkAudioFile(music),
+            checkAudioFile(pageSound)
+        ]);
+
+        const report = {
+            title: "INFORME DE DIAGNÓSTICO DE AUDIO",
+            generatedAt: new Date().toISOString(),
+            page: location.href,
+            browser: navigator.userAgent,
+            startedAt: diagnosticStart.toISOString(),
+
+            files,
+
+            currentAudioStates: audioElements.map(audio => ({
+                id: audio.id,
+                src: audio.currentSrc || audio.src,
+                paused: audio.paused,
+                currentTime: audio.currentTime,
+                volume: audio.volume,
+                muted: audio.muted,
+                readyState: audio.readyState,
+                networkState: audio.networkState,
+                errorCode: audio.error?.code || null,
+                errorMessage: audio.error?.message || null
+            })),
+
+            events: diagnosticLog
+        };
+
+        const reportText = JSON.stringify(report, null, 2);
+        const blob = new Blob([reportText], {
+            type: "application/json"
+        });
+
+        const downloadUrl = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+
+        link.href = downloadUrl;
+        link.download = "informe-diagnostico-audio.json";
+        link.click();
+
+        URL.revokeObjectURL(downloadUrl);
+
+        status.textContent =
+            "Informe descargado. Envíamelo para analizarlo.";
+
+        button.disabled = false;
+    });
+
+    logAudio("Sistema de diagnóstico instalado correctamente.");
+})();
+
+/* =========================================
    FIN DEL SCRIPT
 ========================================= */
 
