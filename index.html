@@ -69,7 +69,7 @@ img {
     opacity: 0;
 }
 
-/* VIÑETA 1 */
+/* VINETA 1 */
 
 #vignette1 {
     display: block;
@@ -98,7 +98,7 @@ img {
     opacity: 1;
 }
 
-/* VIÑETAS 2 Y 3 */
+/* VINETAS 2 Y 3 */
 
 #vignettesRow {
     display: flex;
@@ -242,6 +242,7 @@ img {
     font-weight: bold;
     letter-spacing: 8px;
 }
+
 </style>
 </head>
 
@@ -266,8 +267,13 @@ img {
      alt="Baja para continuar">
 
 <div id="vignettesRow">
-    <img src="assets/vineta2.png" alt="Segunda vineta">
-    <img src="assets/vineta3.png" alt="Tercera vineta">
+
+    <img src="assets/vineta2.png"
+         alt="Segunda vineta">
+
+    <img src="assets/vineta3.png"
+         alt="Tercera vineta">
+
 </div>
 
 <img id="vignette4"
@@ -406,6 +412,12 @@ const introMusic = document.getElementById("introMusic");
 const lightSound = document.getElementById("lightSound");
 const bathroomMusic = document.getElementById("bathroomMusic");
 
+bathroomMusic.addEventListener("error", () => {
+    console.error("Error cargando fondo_lavabo.mp3:",
+        bathroomMusic.currentSrc || bathroomMusic.src,
+        bathroomMusic.error);
+});
+
 const scrollNotice = document.getElementById("scrollNotice");
 
 const trapichas1 = document.getElementById("trapichas1");
@@ -413,6 +425,12 @@ const trapichas2 = document.getElementById("trapichas2");
 
 const pageSound = document.getElementById("pageSound");
 const music = document.getElementById("music");
+
+music.addEventListener("error", () => {
+    console.error("Error cargando musiquita.mp3:",
+        music.currentSrc || music.src,
+        music.error);
+});
 
 const vignette5 = document.getElementById("vignette5");
 const vignette6_1 = document.getElementById("vignette6_1");
@@ -431,6 +449,13 @@ const finalImage = document.getElementById("finalImage");
 const endSentinel = document.getElementById("endSentinel");
 const endScreen = document.getElementById("endScreen");
 
+document.querySelectorAll("audio, video").forEach(media => {
+    media.addEventListener("error", () => {
+        console.error("Error cargando recurso multimedia:",
+            media.currentSrc || media.src);
+    });
+});
+
 
 /* =========================================
    ESTADOS
@@ -438,8 +463,8 @@ const endScreen = document.getElementById("endScreen");
 
 let started = false;
 let introFinished = false;
-
 let bathroomStarted = false;
+let bathroomTimerStarted = false;
 let bathroomFadeTimer = null;
 
 let doorStarted = false;
@@ -447,21 +472,18 @@ let doorReady = false;
 let doorOpened = false;
 
 let lockedScrollY = 0;
+let vignette7DocumentY = 0;
 
 let activeMusicPages = new Set();
 
 let finalStarted = false;
+let musicStoppedAtVignette11 = false;
+let musicStoppedAtVignette5 = false;
 let finalMusicStarted = false;
-
 let endScreenShown = false;
 let endScreenTimer = null;
 
-let musicStoppedAtVignette11 = false;
-
 const FINAL_MUSIC_MAX_VOLUME = 0.15 * 1.30;
-
-const pageSoundPending = new WeakSet();
-const pageSoundVisible = new WeakSet();
 
 
 /* =========================================
@@ -514,6 +536,7 @@ function finishIntro() {
     if (introFinished) return;
 
     introFinished = true;
+
     introVideo.classList.add("fading");
 
     setTimeout(() => {
@@ -526,6 +549,7 @@ function finishIntro() {
         }, 1000);
 
     }, 750);
+
 }
 
 
@@ -535,86 +559,57 @@ function finishIntro() {
 
 function startBathroomMusic() {
 
-    if (finalStarted) return;
-
-    if (!bathroomMusic.paused && !bathroomMusic.ended) return;
+    if (finalStarted ||
+        (!bathroomMusic.paused && !bathroomMusic.ended)) return;
 
     introMusic.pause();
-
     bathroomMusic.pause();
     bathroomMusic.currentTime = 0;
     bathroomMusic.volume = 0;
 
-    bathroomMusic.play().then(() => {
+    const playPromise = bathroomMusic.play();
+
+    if (!playPromise || typeof playPromise.then !== "function") {
+        bathroomStarted = true;
+        bathroomTimerStarted = true;
+        bathroomMusic.volume = 0.1;
+        return;
+    }
+
+    playPromise.then(() => {
 
         bathroomStarted = true;
+        bathroomTimerStarted = true;
 
-        if (bathroomFadeTimer) {
-            clearInterval(bathroomFadeTimer);
-        }
+        if (bathroomFadeTimer) clearInterval(bathroomFadeTimer);
 
         let volume = 0;
 
-        bathroomFadeTimer = setInterval(() => {
+        const fadeIn = setInterval(() => {
 
             if (finalStarted || bathroomMusic.paused) {
-                clearInterval(bathroomFadeTimer);
+                clearInterval(fadeIn);
                 return;
             }
 
             volume = Math.min(volume + 0.01, 0.1);
             bathroomMusic.volume = volume;
 
-            if (volume >= 0.1) {
-                clearInterval(bathroomFadeTimer);
-            }
+            if (volume >= 0.1) clearInterval(fadeIn);
 
         }, 40);
 
+        bathroomFadeTimer = fadeIn;
+
     }).catch(error => {
+
         bathroomStarted = false;
+        bathroomTimerStarted = false;
+
         console.error("No se pudo iniciar fondo_lavabo.mp3:", error);
+
     });
-}
 
-
-/* =========================================
-   MÚSICA DE LECTURA
-========================================= */
-
-// La música empieza al terminar sonido_pagina.wav.
-// Se reproduce desde el evento ended del audio, no desde un
-// IntersectionObserver ni desde un gesto posterior del lector.
-
-function startReadingMusic() {
-
-    if (!introFinished || doorStarted || finalStarted) return;
-    if (musicStoppedAtVignette11) return;
-
-    music.loop = true;
-    music.volume = 0.15;
-
-    introMusic.pause();
-    bathroomMusic.pause();
-
-    if (bathroomFadeTimer) {
-        clearInterval(bathroomFadeTimer);
-        bathroomFadeTimer = null;
-    }
-
-    if (!music.paused) {
-        updateReadingMusicVolume();
-        return;
-    }
-
-    music.currentTime = 0;
-
-    music.play().then(() => {
-        updateReadingMusicVolume();
-        console.info("musiquita.mp3 iniciada después del sonido de página.");
-    }).catch(error => {
-        console.warn("No se pudo iniciar musiquita.mp3:", error);
-    });
 }
 
 
@@ -622,37 +617,73 @@ function startReadingMusic() {
    SONIDO DE PASO DE PÁGINA
 ========================================= */
 
+const pageSoundPending = new WeakSet();
+const pageSoundVisible = new WeakSet();
+
 function playPageSound(page) {
 
     if (pageSoundPending.has(page)) return;
 
     pageSoundPending.add(page);
 
-    // La música se pausa mientras se escucha el sonido de página.
-    music.pause();
-
     pageSound.pause();
     pageSound.currentTime = 0;
 
     pageSound.play().then(() => {
-        pageSoundPending.delete(page);
-    }).catch(error => {
 
-        pageSoundPending.delete(page);
+        console.info("Sonido de página iniciado:", page.id);
+
+    }).catch(error => {
 
         console.warn("No se pudo reproducir sonido_pagina.wav:", error);
 
-        // Si el sonido de página falla, intentamos que la música
-        // no se quede detenida.
-        startReadingMusic();
+    }).finally(() => {
+
+        pageSoundPending.delete(page);
+
     });
+
 }
 
 
-// Justo cuando termina el sonido de página empieza musiquita.mp3.
+/* =========================================
+   MÚSICA DESPUÉS DE CADA SONIDO DE PÁGINA
+========================================= */
+
+// Este evento sirve para las DOS páginas.
+// Cada vez que termina sonido_pagina.wav,
+// musiquita.mp3 comienza desde el principio.
+
 pageSound.addEventListener("ended", () => {
+
+    if (!introFinished || doorStarted || finalStarted) return;
+
     startReadingMusic();
+
 });
+
+
+function startReadingMusic() {
+
+    if (!introFinished || doorStarted || finalStarted) return;
+
+    music.loop = true;
+    music.currentTime = 0;
+
+    updateReadingMusicVolume();
+
+    music.play().then(() => {
+
+        updateReadingMusicVolume();
+        console.info("musiquita.mp3 iniciada después del sonido de página.");
+
+    }).catch(error => {
+
+        console.warn("No se pudo iniciar musiquita.mp3:", error);
+
+    });
+
+}
 
 
 /* =========================================
@@ -684,22 +715,24 @@ const pageSoundObserver = new IntersectionObserver((entries) => {
 
 
 /* =========================================
-   DETECCIÓN DE LAS PÁGINAS CON MÚSICA
+   DETECCIÓN DE LA MÚSICA
 ========================================= */
 
 const musicObserver = new IntersectionObserver((entries) => {
 
     entries.forEach(entry => {
 
+        const page = entry.target;
+
         if (entry.isIntersecting) {
-            activeMusicPages.add(entry.target);
+            activeMusicPages.add(page);
         } else {
-            activeMusicPages.delete(entry.target);
+            activeMusicPages.delete(page);
         }
 
     });
 
-    updateReadingMusicVolume();
+    updateMusic();
 
 }, {
     threshold: 0
@@ -714,14 +747,77 @@ const musicObserver = new IntersectionObserver((entries) => {
 });
 
 
+/* =========================================
+   REINTENTO DE MÚSICA DESDE GESTO DEL LECTOR
+========================================= */
+
+// Si el navegador bloquea el inicio de música desde el evento
+// "ended", se vuelve a intentar cuando el lector interactúa.
+
+function retryReadingMusicFromGesture() {
+
+    if (!introFinished || doorStarted || finalStarted || !music.paused) return;
+
+    const viewportHeight = window.innerHeight;
+
+    const visiblePage = [trapichas1, trapichas2].find(page => {
+
+        const rect = page.getBoundingClientRect();
+
+        return rect.bottom > 0 && rect.top < viewportHeight;
+
+    });
+
+    if (!visiblePage) return;
+
+    music.loop = true;
+    music.currentTime = 0;
+
+    updateReadingMusicVolume();
+
+    music.play().then(() => {
+        updateReadingMusicVolume();
+    }).catch(error => {
+        console.warn("El navegador no permitió iniciar musiquita.mp3:", error);
+    });
+
+}
+
+document.addEventListener("pointerdown", retryReadingMusicFromGesture, true);
+
+document.addEventListener("touchstart", retryReadingMusicFromGesture, {
+    capture: true,
+    passive: true
+});
+
+document.addEventListener("keydown", event => {
+
+    if ([
+        "ArrowDown",
+        "PageDown",
+        " ",
+        "ArrowUp",
+        "PageUp"
+    ].includes(event.key)) {
+
+        retryReadingMusicFromGesture();
+
+    }
+
+}, true);
+
+
+/* =========================================
+   CONTROL DEL VOLUMEN DE LECTURA
+========================================= */
+
+function updateMusic() {
+    updateReadingMusicVolume();
+}
+
 function updateReadingMusicVolume() {
 
     if (finalStarted || music.paused) return;
-
-    if (musicStoppedAtVignette11) {
-        music.volume = 0;
-        return;
-    }
 
     const page2Top =
         trapichas2.getBoundingClientRect().top + window.scrollY;
@@ -734,80 +830,19 @@ function updateReadingMusicVolume() {
 
     const page2Mid = page2Top + page2Height / 2;
 
-    const distance = Math.max(0, Math.min(1,
-        (vignette11Top - window.scrollY) /
+    // El volumen parte del 15% en la segunda página
+    // y baja progresivamente hasta llegar a cero en la viñeta 11.
+
+    const progress = Math.max(0, Math.min(1,
+        (window.scrollY - page2Mid) /
         Math.max(1, vignette11Top - page2Mid)
     ));
 
-    const volume = 0.05 + (0.10 * distance);
+    const volume = 0.15 * (1 - progress);
 
-    music.volume = Math.max(0.05, Math.min(0.15, volume));
+    music.volume = Math.max(0, Math.min(0.15, volume));
+
 }
-
-
-/* =========================================
-   REINTENTO SI EL NAVEGADOR BLOQUEA EL AUDIO
-========================================= */
-
-// Si el navegador bloquea la reproducción automática,
-// se vuelve a intentar cuando el lector toca o interactúa.
-
-function retryReadingMusicFromGesture() {
-
-    if (!introFinished || doorStarted) return;
-
-    if (finalStarted) {
-
-        if (music.paused) {
-            music.currentTime = 0;
-
-            music.play().catch(error => {
-                console.warn("No se pudo iniciar la música final:", error);
-            });
-        }
-
-        return;
-    }
-
-    if (musicStoppedAtVignette11 || !music.paused) return;
-
-    const viewportHeight = window.innerHeight;
-
-    const visiblePage = [trapichas1, trapichas2].some(page => {
-        const rect = page.getBoundingClientRect();
-        return rect.bottom > 0 && rect.top < viewportHeight;
-    });
-
-    if (visiblePage) {
-        startReadingMusic();
-    }
-}
-
-document.addEventListener(
-    "pointerdown",
-    retryReadingMusicFromGesture,
-    true
-);
-
-document.addEventListener(
-    "touchstart",
-    retryReadingMusicFromGesture,
-    { capture: true, passive: true }
-);
-
-document.addEventListener("keydown", event => {
-
-    if ([
-        "ArrowDown",
-        "PageDown",
-        " ",
-        "ArrowUp",
-        "PageUp"
-    ].includes(event.key)) {
-        retryReadingMusicFromGesture();
-    }
-
-}, true);
 
 
 /* =========================================
@@ -840,6 +875,7 @@ function lockScroll() {
     lockedScrollY = window.scrollY;
 
     document.body.style.top = `-${lockedScrollY}px`;
+
     document.body.classList.add("door-lock");
 
 }
@@ -911,6 +947,7 @@ function startDoorScene() {
     setTimeout(() => {
 
         doorStage.classList.add("visible");
+
         doorImage.src = "assets/vineta6.png";
 
         requestAnimationFrame(() => {
@@ -918,6 +955,7 @@ function startDoorScene() {
             requestAnimationFrame(() => {
 
                 doorImage.classList.add("visible");
+
                 doorReady = true;
 
             });
@@ -1053,12 +1091,10 @@ function finishDoorScene() {
 
 
 /* =========================================
-   DETECCIÓN DE LA VIÑETA 11
+   MÚSICA Y RITMO DEL TRAMO FINAL
 ========================================= */
 
-// Al llegar a la viñeta 11 bajamos la música a cero,
-// pero no la reiniciamos ni la detenemos.
-// Así puede continuar en la imagen final.
+// Al entrar en la viñeta 11 la música anterior ya está a volumen cero.
 
 const vignette11Observer = new IntersectionObserver((entries) => {
 
@@ -1067,10 +1103,7 @@ const vignette11Observer = new IntersectionObserver((entries) => {
         if (entry.isIntersecting) {
 
             musicStoppedAtVignette11 = true;
-
-            if (!music.paused) {
-                music.volume = 0;
-            }
+            updateReadingMusicVolume();
 
         }
 
@@ -1083,9 +1116,7 @@ const vignette11Observer = new IntersectionObserver((entries) => {
 vignette11Observer.observe(vignette11);
 
 
-/* =========================================
-   MÚSICA DE LA IMAGEN FINAL
-========================================= */
+// La música de cierre empieza al entrar en «que hi farem!».
 
 const finalObserver = new IntersectionObserver((entries) => {
 
@@ -1115,26 +1146,14 @@ function startFinalSequence() {
 
     if (bathroomFadeTimer) {
         clearInterval(bathroomFadeTimer);
-        bathroomFadeTimer = null;
     }
 
     bathroomMusic.pause();
 
     music.loop = true;
 
-    // Si la música ya está sonando, continúa.
-    // Si el navegador la había bloqueado, intentamos iniciarla.
-    if (music.paused) {
-
-        music.currentTime = 0;
-
-        music.play().catch(error => {
-            console.warn("No se pudo iniciar la música final:", error);
-        });
-
-    }
-
     updateFinalMusicVolume();
+
 }
 
 
@@ -1156,12 +1175,9 @@ function updateFinalMusicVolume() {
         : 0;
 
     music.volume = FINAL_MUSIC_MAX_VOLUME * progress;
+
 }
 
-
-/* =========================================
-   ACTUALIZACIÓN DEL VOLUMEN AL DESPLAZARSE
-========================================= */
 
 window.addEventListener("scroll", () => {
 
@@ -1186,7 +1202,7 @@ window.addEventListener("resize", () => {
 
 
 /* =========================================
-   ÚLTIMA PANTALLA: FI
+   APARICIÓN DE LA PANTALLA FINAL
 ========================================= */
 
 const endObserver = new IntersectionObserver((entries) => {
