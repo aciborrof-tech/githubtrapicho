@@ -702,36 +702,45 @@ const musicObserver = new IntersectionObserver((entries) => {
 
 
 /* =========================================
-   INICIO DE MÚSICA DESDE GESTO DEL LECTOR
+   INICIO DE MÚSICA DE LECTURA
 ========================================= */
 
-// IntersectionObserver sirve para detectar qué página está visible,
-// pero sus callbacks NO cuentan como gesto del usuario para Chrome.
-// Por eso musiquita.mp3 se inicia directamente desde pointerdown,
-// touchstart o una tecla de navegación, sin esperar al sonido de página.
+// La música se inicia en el primer gesto real del lector después de la intro.
+// No dependemos de IntersectionObserver, porque sus callbacks no cuentan
+// como una interacción del usuario para las políticas de reproducción del navegador.
+let readingMusicRequested = false;
+
 function startReadingMusicFromGesture() {
+    if (!introFinished || finalStarted || doorStarted || readingMusicRequested) return;
 
-    if (!introFinished || finalStarted || doorStarted || !music.paused) return;
-
-    const viewportHeight = window.innerHeight;
-    const visiblePage = [trapichas1, trapichas2].find(page => {
-        const rect = page.getBoundingClientRect();
-        return rect.bottom > 0 && rect.top < viewportHeight;
-    });
-
-    if (!visiblePage) return;
+    readingMusicRequested = true;
 
     music.loop = true;
-    music.currentTime = 0;
     music.volume = 0.15;
 
-    // Esta llamada ocurre sincrónicamente dentro del gesto del lector.
-    music.play().then(() => {
+    // Evita que otras pistas ambientales se solapen con la música de lectura.
+    introMusic.pause();
+    bathroomMusic.pause();
+    if (bathroomFadeTimer) {
+        clearInterval(bathroomFadeTimer);
+        bathroomFadeTimer = null;
+    }
+
+    // play() se llama directamente dentro del gesto del usuario.
+    const playPromise = music.play();
+
+    if (playPromise && typeof playPromise.then === "function") {
+        playPromise.then(() => {
+            updateReadingMusicVolume();
+            console.info("musiquita.mp3 iniciada correctamente.");
+        }).catch(error => {
+            // Si el navegador la bloquea, permitimos reintentar en el siguiente gesto.
+            readingMusicRequested = false;
+            console.warn("No se pudo iniciar musiquita.mp3:", error);
+        });
+    } else {
         updateReadingMusicVolume();
-        console.info("musiquita.mp3 iniciada desde gesto del lector.");
-    }).catch(error => {
-        console.warn("Chrome no permitió iniciar musiquita.mp3:", error);
-    });
+    }
 }
 
 document.addEventListener("pointerdown", startReadingMusicFromGesture, true);
@@ -740,26 +749,29 @@ document.addEventListener("touchstart", startReadingMusicFromGesture, {
     passive: true
 });
 document.addEventListener("keydown", event => {
-    if (["ArrowDown", "PageDown", " ", "ArrowUp", "PageUp"].includes(event.key)) {
+    if (["ArrowDown", "PageDown", " ", "ArrowUp", "PageUp", "Enter"].includes(event.key)) {
         startReadingMusicFromGesture();
     }
 }, true);
-
+document.addEventListener("wheel", startReadingMusicFromGesture, {
+    capture: true,
+    passive: true
+});
 
 function updateMusic() {
     updateReadingMusicVolume();
 }
 
 function updateReadingMusicVolume() {
-    if (finalStarted || music.paused) return;
+    if (finalStarted || musicStoppedAtVignette11 || music.paused) return;
 
     const page2Top = trapichas2.getBoundingClientRect().top + window.scrollY;
     const page2Height = trapichas2.getBoundingClientRect().height;
     const vignette11Top = vignette11.getBoundingClientRect().top + window.scrollY;
     const page2Mid = page2Top + page2Height / 2;
 
-    // En Trapichas2 el volumen de referencia es 15%. Va bajando
-    // progresivamente cuanto más se acerca el lector a la viñeta 11.
+    // En Trapichas2 el volumen se mantiene al 15% y baja gradualmente
+    // al acercarse a la viñeta 11.
     const distance = Math.max(0, Math.min(1,
         (vignette11Top - window.scrollY) / Math.max(1, vignette11Top - page2Mid)
     ));
@@ -1030,10 +1042,10 @@ const vignette11Observer = new IntersectionObserver((entries) => {
     entries.forEach(entry => {
 
         if (entry.isIntersecting) {
-
             musicStoppedAtVignette11 = true;
-            updateReadingMusicVolume();
-
+            music.pause();
+            music.currentTime = 0;
+            readingMusicRequested = false;
         }
 
     });
@@ -1142,231 +1154,7 @@ const endObserver = new IntersectionObserver((entries) => {
 
 endObserver.observe(endSentinel);
 
-/* =========================================
-   DIAGNÓSTICO DE AUDIO - INFORME
-========================================= */
-
-(() => {
-    const diagnosticLog = [];
-    const diagnosticStart = new Date();
-
-    function logAudio(message, details = {}) {
-        const entry = {
-            time: new Date().toLocaleTimeString(),
-            message,
-            ...details
-        };
-
-        diagnosticLog.push(entry);
-        console.log("[DIAGNÓSTICO AUDIO]", entry);
-    }
-
-    const audioElements = [
-        bathroomMusic,
-        music,
-        pageSound,
-        introMusic,
-        lightSound
-    ];
-
-    // Registrar errores y estados de todos los audios.
-    audioElements.forEach(audio => {
-        if (!audio) return;
-
-        [
-            "loadstart",
-            "loadedmetadata",
-            "canplay",
-            "playing",
-            "pause",
-            "ended",
-            "stalled",
-            "waiting",
-            "error"
-        ].forEach(eventName => {
-            audio.addEventListener(eventName, () => {
-                logAudio(`Evento ${eventName}: ${audio.id}`, {
-                    src: audio.currentSrc || audio.src,
-                    paused: audio.paused,
-                    readyState: audio.readyState,
-                    networkState: audio.networkState,
-                    errorCode: audio.error?.code || null,
-                    errorMessage: audio.error?.message || null
-                });
-            });
-        });
-    });
-
-    // Registrar los intentos reales de reproducción y sus rechazos.
-    const originalPlay = HTMLMediaElement.prototype.play;
-
-    HTMLMediaElement.prototype.play = function (...args) {
-        const element = this;
-
-        logAudio(`Intento de reproducción: ${element.id || element.tagName}`, {
-            src: element.currentSrc || element.src,
-            volume: element.volume,
-            muted: element.muted
-        });
-
-        let result;
-
-        try {
-            result = originalPlay.apply(element, args);
-        } catch (error) {
-            logAudio(`Error inmediato en play(): ${element.id}`, {
-                error: error.name + ": " + error.message
-            });
-            throw error;
-        }
-
-        if (result && typeof result.then === "function") {
-            result.then(() => {
-                logAudio(`REPRODUCCIÓN INICIADA: ${element.id}`, {
-                    src: element.currentSrc || element.src
-                });
-            }).catch(error => {
-                logAudio(`REPRODUCCIÓN RECHAZADA: ${element.id}`, {
-                    error: error.name + ": " + error.message,
-                    src: element.currentSrc || element.src
-                });
-            });
-        }
-
-        return result;
-    };
-
-    // Comprobar si los archivos existen y se pueden descargar.
-    async function checkAudioFile(audio) {
-        const url = new URL(audio.getAttribute("src"), document.baseURI);
-
-        try {
-            const response = await fetch(url.href, {
-                method: "HEAD",
-                cache: "no-store"
-            });
-
-            const result = {
-                audio: audio.id,
-                url: url.href,
-                status: response.status,
-                ok: response.ok,
-                contentType: response.headers.get("content-type"),
-                contentLength: response.headers.get("content-length")
-            };
-
-            logAudio(`Comprobación de archivo: ${audio.id}`, result);
-            return result;
-
-        } catch (error) {
-            const result = {
-                audio: audio.id,
-                url: url.href,
-                ok: false,
-                error: error.name + ": " + error.message
-            };
-
-            logAudio(`NO SE PUDO COMPROBAR: ${audio.id}`, result);
-            return result;
-        }
-    }
-
-    window.addEventListener("unhandledrejection", event => {
-        logAudio("Promesa rechazada sin gestionar", {
-            error: String(event.reason)
-        });
-    });
-
-    // Panel para generar y descargar el informe.
-    const panel = document.createElement("div");
-    panel.id = "audioDiagnosticPanel";
-
-    panel.style.cssText = `
-        position: fixed;
-        z-index: 999999;
-        bottom: 12px;
-        right: 12px;
-        max-width: 90vw;
-        background: #171717;
-        color: white;
-        padding: 12px;
-        border: 1px solid #aaa;
-        border-radius: 8px;
-        font: 13px Arial, sans-serif;
-    `;
-
-    const button = document.createElement("button");
-    button.textContent = "GENERAR INFORME DE AUDIO";
-    button.style.cssText = `
-        padding: 10px;
-        cursor: pointer;
-        font-weight: bold;
-    `;
-
-    const status = document.createElement("div");
-    status.textContent = "Diagnóstico preparado. Reproduce la web normalmente.";
-    status.style.marginTop = "8px";
-
-    panel.append(button, status);
-    document.body.appendChild(panel);
-
-    button.addEventListener("click", async () => {
-        button.disabled = true;
-        status.textContent = "Comprobando archivos de audio...";
-
-        const files = await Promise.all([
-            checkAudioFile(bathroomMusic),
-            checkAudioFile(music),
-            checkAudioFile(pageSound)
-        ]);
-
-        const report = {
-            title: "INFORME DE DIAGNÓSTICO DE AUDIO",
-            generatedAt: new Date().toISOString(),
-            page: location.href,
-            browser: navigator.userAgent,
-            startedAt: diagnosticStart.toISOString(),
-
-            files,
-
-            currentAudioStates: audioElements.map(audio => ({
-                id: audio.id,
-                src: audio.currentSrc || audio.src,
-                paused: audio.paused,
-                currentTime: audio.currentTime,
-                volume: audio.volume,
-                muted: audio.muted,
-                readyState: audio.readyState,
-                networkState: audio.networkState,
-                errorCode: audio.error?.code || null,
-                errorMessage: audio.error?.message || null
-            })),
-
-            events: diagnosticLog
-        };
-
-        const reportText = JSON.stringify(report, null, 2);
-        const blob = new Blob([reportText], {
-            type: "application/json"
-        });
-
-        const downloadUrl = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-
-        link.href = downloadUrl;
-        link.download = "informe-diagnostico-audio.json";
-        link.click();
-
-        URL.revokeObjectURL(downloadUrl);
-
-        status.textContent =
-            "Informe descargado. Envíamelo para analizarlo.";
-
-        button.disabled = false;
-    });
-
-    logAudio("Sistema de diagnóstico instalado correctamente.");
-})();
+/* Diagnóstico e informe de audio eliminados. */
 
 /* =========================================
    FIN DEL SCRIPT
