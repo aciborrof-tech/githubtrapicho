@@ -702,45 +702,36 @@ const musicObserver = new IntersectionObserver((entries) => {
 
 
 /* =========================================
-   INICIO DE MÚSICA DE LECTURA
+   INICIO DE MÚSICA DESDE GESTO DEL LECTOR
 ========================================= */
 
-// La música se inicia en el primer gesto real del lector después de la intro.
-// No dependemos de IntersectionObserver, porque sus callbacks no cuentan
-// como una interacción del usuario para las políticas de reproducción del navegador.
-let readingMusicRequested = false;
-
+// IntersectionObserver sirve para detectar qué página está visible,
+// pero sus callbacks NO cuentan como gesto del usuario para Chrome.
+// Por eso musiquita.mp3 se inicia directamente desde pointerdown,
+// touchstart o una tecla de navegación, sin esperar al sonido de página.
 function startReadingMusicFromGesture() {
-    if (!introFinished || finalStarted || doorStarted || readingMusicRequested) return;
 
-    readingMusicRequested = true;
+    if (!introFinished || finalStarted || doorStarted || !music.paused) return;
+
+    const viewportHeight = window.innerHeight;
+    const visiblePage = [trapichas1, trapichas2].find(page => {
+        const rect = page.getBoundingClientRect();
+        return rect.bottom > 0 && rect.top < viewportHeight;
+    });
+
+    if (!visiblePage) return;
 
     music.loop = true;
+    music.currentTime = 0;
     music.volume = 0.15;
 
-    // Evita que otras pistas ambientales se solapen con la música de lectura.
-    introMusic.pause();
-    bathroomMusic.pause();
-    if (bathroomFadeTimer) {
-        clearInterval(bathroomFadeTimer);
-        bathroomFadeTimer = null;
-    }
-
-    // play() se llama directamente dentro del gesto del usuario.
-    const playPromise = music.play();
-
-    if (playPromise && typeof playPromise.then === "function") {
-        playPromise.then(() => {
-            updateReadingMusicVolume();
-            console.info("musiquita.mp3 iniciada correctamente.");
-        }).catch(error => {
-            // Si el navegador la bloquea, permitimos reintentar en el siguiente gesto.
-            readingMusicRequested = false;
-            console.warn("No se pudo iniciar musiquita.mp3:", error);
-        });
-    } else {
+    // Esta llamada ocurre sincrónicamente dentro del gesto del lector.
+    music.play().then(() => {
         updateReadingMusicVolume();
-    }
+        console.info("musiquita.mp3 iniciada desde gesto del lector.");
+    }).catch(error => {
+        console.warn("Chrome no permitió iniciar musiquita.mp3:", error);
+    });
 }
 
 document.addEventListener("pointerdown", startReadingMusicFromGesture, true);
@@ -749,29 +740,26 @@ document.addEventListener("touchstart", startReadingMusicFromGesture, {
     passive: true
 });
 document.addEventListener("keydown", event => {
-    if (["ArrowDown", "PageDown", " ", "ArrowUp", "PageUp", "Enter"].includes(event.key)) {
+    if (["ArrowDown", "PageDown", " ", "ArrowUp", "PageUp"].includes(event.key)) {
         startReadingMusicFromGesture();
     }
 }, true);
-document.addEventListener("wheel", startReadingMusicFromGesture, {
-    capture: true,
-    passive: true
-});
+
 
 function updateMusic() {
     updateReadingMusicVolume();
 }
 
 function updateReadingMusicVolume() {
-    if (finalStarted || musicStoppedAtVignette11 || music.paused) return;
+    if (finalStarted || music.paused) return;
 
     const page2Top = trapichas2.getBoundingClientRect().top + window.scrollY;
     const page2Height = trapichas2.getBoundingClientRect().height;
     const vignette11Top = vignette11.getBoundingClientRect().top + window.scrollY;
     const page2Mid = page2Top + page2Height / 2;
 
-    // En Trapichas2 el volumen se mantiene al 15% y baja gradualmente
-    // al acercarse a la viñeta 11.
+    // En Trapichas2 el volumen de referencia es 15%. Va bajando
+    // progresivamente cuanto más se acerca el lector a la viñeta 11.
     const distance = Math.max(0, Math.min(1,
         (vignette11Top - window.scrollY) / Math.max(1, vignette11Top - page2Mid)
     ));
@@ -1042,10 +1030,10 @@ const vignette11Observer = new IntersectionObserver((entries) => {
     entries.forEach(entry => {
 
         if (entry.isIntersecting) {
+
             musicStoppedAtVignette11 = true;
-            music.pause();
-            music.currentTime = 0;
-            readingMusicRequested = false;
+            updateReadingMusicVolume();
+
         }
 
     });
@@ -1154,8 +1142,6 @@ const endObserver = new IntersectionObserver((entries) => {
 
 endObserver.observe(endSentinel);
 
-/* Diagnóstico e informe de audio eliminados. */
-
 /* =========================================
    FIN DEL SCRIPT
 ========================================= */
@@ -1165,4 +1151,3 @@ endObserver.observe(endSentinel);
 
 </body>
 </html>
-
