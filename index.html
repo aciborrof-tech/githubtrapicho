@@ -1,4 +1,401 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Què hi farem</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    background: black;
+    overflow-x: hidden;
+}
+
+body.door-lock {
+    position: fixed;
+    overflow: hidden;
+    width: 100%;
+    left: 0;
+    right: 0;
+}
+
+img {
+    display: block;
+    max-width: 100%;
+}
+
+/* PANTALLA INICIAL */
+
+#screensaver {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    z-index: 10;
+    cursor: pointer;
+    opacity: 1;
+    transition: opacity 0.15s ease;
+}
+
+#screensaver.hidden {
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* VÍDEO INTRODUCTORIO */
+
+#introVideo {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    z-index: 9;
+    opacity: 1;
+    display: none;
+    pointer-events: none;
+    transition: opacity 0.7s ease;
+}
+
+#introVideo.fading {
+    opacity: 0;
+}
+
+/* VIÑETA 1 */
+
+#vignette1 {
+    display: block;
+    width: 100%;
+    height: 100vh;
+    height: 100svh;
+    object-fit: cover;
+    object-position: center;
+}
+
+/* AVISO PARA BAJAR */
+
+#scrollNotice {
+    position: fixed;
+    width: 150px;
+    max-width: 35vw;
+    left: 20px;
+    bottom: 20px;
+    opacity: 0;
+    transition: opacity 0.5s ease;
+    pointer-events: none;
+    z-index: 5;
+}
+
+#scrollNotice.visible {
+    opacity: 1;
+}
+
+/* VIÑETAS 2 Y 3 */
+
+#vignettesRow {
+    display: flex;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+}
+
+#vignettesRow img {
+    display: block;
+    width: 50%;
+    height: auto;
+    margin: 0;
+    padding: 0;
+}
+
+/* IMÁGENES */
+
+.fullPage {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin: 0;
+    padding: 0;
+}
+
+/* ESCENA DE LA PUERTA */
+
+#vignette6_1.door-underlay {
+    visibility: hidden;
+}
+
+#vignette6_1.door-underlay.revealed {
+    visibility: visible;
+}
+
+#doorStage {
+    display: none;
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+    background: black;
+    z-index: 30;
+    align-items: center;
+    justify-content: center;
+    opacity: 1;
+    transition: opacity 0.8s ease;
+    cursor: pointer;
+}
+
+#doorStage.visible {
+    display: flex;
+}
+
+#doorStage.fading {
+    opacity: 0;
+    pointer-events: none;
+}
+
+#doorImage {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    opacity: 0;
+    transition: opacity 0.8s ease;
+}
+
+#doorImage.visible {
+    opacity: 1;
+}
+
+#doorTransitionImage {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.8s ease;
+}
+
+#doorTransitionImage.visible {
+    opacity: 1;
+}
+
+/* AVISO DESPUÉS DE LA PUERTA */
+
+#doorNotice {
+    position: fixed;
+    width: 110px;
+    max-width: 28vw;
+    left: 15px;
+    bottom: 15px;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 35;
+    transition: opacity 0.5s ease;
+}
+
+#doorNotice.visible {
+    opacity: 1;
+}
+
+/* PUNTO FINAL DE LA LECTURA */
+
+#endSentinel {
+    display: block;
+    width: 1px;
+    height: 1px;
+}
+
+/* PANTALLA FINAL */
+
+#endScreen {
+    display: none;
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+    background: #ff91da;
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transition: opacity 1.5s ease;
+}
+
+#endScreen.visible {
+    display: flex;
+    opacity: 1;
+}
+
+#endScreen span {
+    color: white;
+    font-family: Arial, sans-serif;
+    font-size: clamp(40px, 10vw, 100px);
+    font-weight: bold;
+    letter-spacing: 8px;
+}
+</style>
+</head>
+
+<body>
+
+<!-- INTRODUCCIÓN -->
+
+<img id="screensaver"
+     src="assets/Salvapantallas.png"
+     alt="Pantalla inicial">
+
+<video id="introVideo" playsinline preload="auto">
+    <source src="assets/Intro.mp4" type="video/mp4">
+</video>
+
+<img id="vignette1"
+     src="assets/vineta1.png"
+     alt="Primera vineta">
+
+<img id="scrollNotice"
+     src="assets/aviso_bajar.png"
+     alt="Baja para continuar">
+
+<div id="vignettesRow">
+    <img src="assets/vineta2.png" alt="Segunda vineta">
+    <img src="assets/vineta3.png" alt="Tercera vineta">
+</div>
+
+<img id="vignette4"
+     class="fullPage"
+     src="assets/vineta4.gif"
+     alt="Cuarta vineta">
+
+
+<!-- PRIMERA PÁGINA -->
+
+<img id="trapichas1"
+     class="fullPage"
+     src="assets/Trapichas1.png"
+     alt="Trapichas primera página">
+
+<img id="vignette5"
+     class="fullPage"
+     src="assets/vineta5.png"
+     alt="Quinta vineta">
+
+<img id="vignette6_1"
+     class="fullPage door-underlay"
+     src="assets/vineta6_1.png"
+     alt="Vineta 6_1">
+
+
+<!-- ESCENA DE LA PUERTA -->
+
+<div id="doorStage">
+
+    <img id="doorImage"
+         src="assets/vineta6.png"
+         alt="La puerta">
+
+    <img id="doorTransitionImage"
+         src="assets/vineta6_0.png"
+         alt="">
+
+</div>
+
+<img id="doorNotice"
+     src="assets/aviso_bajar.png"
+     alt="Baja para continuar">
+
+
+<!-- CONTINUACIÓN -->
+
+<img class="fullPage"
+     id="vignette7"
+     src="assets/vineta7.png"
+     alt="Séptima vineta">
+
+<img class="fullPage"
+     src="assets/vineta8.png"
+     alt="Octava vineta">
+
+<img class="fullPage"
+     src="assets/vineta9.png"
+     alt="Novena vineta">
+
+<img class="fullPage"
+     src="assets/vineta10.png"
+     alt="Décima vineta">
+
+
+<!-- SEGUNDA PÁGINA -->
+
+<img id="trapichas2"
+     class="fullPage"
+     src="assets/Trapichas2.png"
+     alt="Trapichas segunda página">
+
+
+<!-- FINAL -->
+
+<img id="vignette11"
+     class="fullPage"
+     src="assets/vineta11.png"
+     alt="Undécima vineta">
+
+<img id="finalImage"
+     class="fullPage"
+     src="assets/que%20hi%20farem%21.png"
+     alt="Que hi farem">
+
+<div id="endSentinel" aria-hidden="true"></div>
+
+<div id="endScreen">
+    <span>FI</span>
+</div>
+
+
+<!-- SONIDOS Y MÚSICA -->
+
+<audio id="introMusic"
+       src="audio/intro_music.mp3"
+       preload="auto"></audio>
+
+<audio id="lightSound"
+       src="audio/sonidoluz.mp3"
+       preload="auto"></audio>
+
+<audio id="bathroomMusic"
+       src="audio/fondo_lavabo.mp3"
+       loop
+       preload="auto"></audio>
+
+<audio id="pageSound"
+       src="audio/sonido_pagina.wav"
+       preload="auto"></audio>
+
+<audio id="music"
+       src="audio/musiquita.mp3"
+       loop
+       preload="auto"></audio>
+
+<audio id="knockSound"
+       src="audio/PicarPuerta.mp3"
+       loop
+       preload="auto"></audio>
+
+<audio id="openDoorSound"
+       src="audio/AbrirPuerta.mp3"
+       preload="auto"></audio>
+
+
 <script>
+
 /* =========================================
    REFERENCIAS
 ========================================= */
@@ -10,6 +407,7 @@ const lightSound = document.getElementById("lightSound");
 const bathroomMusic = document.getElementById("bathroomMusic");
 
 const scrollNotice = document.getElementById("scrollNotice");
+
 const trapichas1 = document.getElementById("trapichas1");
 const trapichas2 = document.getElementById("trapichas2");
 
@@ -54,32 +452,16 @@ let activeMusicPages = new Set();
 
 let finalStarted = false;
 let finalMusicStarted = false;
+
 let endScreenShown = false;
 let endScreenTimer = null;
 
-let musicStoppedAtVignette5 = false;
 let musicStoppedAtVignette11 = false;
 
-let readingMusicRequested = false;
+const FINAL_MUSIC_MAX_VOLUME = 0.15 * 1.30;
 
-const FINAL_MUSIC_MAX_VOLUME = 0.195;
-
-
-/* =========================================
-   FUNCIONES DE AUDIO
-========================================= */
-
-function safePlay(audio, description) {
-    const promise = audio.play();
-
-    if (promise && typeof promise.catch === "function") {
-        promise.catch(error => {
-            console.warn("No se pudo reproducir " + description + ":", error);
-        });
-    }
-
-    return promise;
-}
+const pageSoundPending = new WeakSet();
+const pageSoundVisible = new WeakSet();
 
 
 /* =========================================
@@ -97,11 +479,16 @@ screensaver.addEventListener("click", () => {
     introVideo.classList.remove("fading");
 
     lightSound.currentTime = 0;
-    safePlay(lightSound, "sonidoluz.mp3");
+    lightSound.play().catch(error => {
+        console.warn("No se pudo reproducir sonidoluz.mp3:", error);
+    });
 
     introMusic.volume = 0.7;
     introMusic.currentTime = 0;
-    safePlay(introMusic, "intro_music.mp3");
+
+    introMusic.play().catch(error => {
+        console.warn("No se pudo reproducir intro_music.mp3:", error);
+    });
 
     introVideo.currentTime = 0;
 
@@ -143,7 +530,7 @@ function finishIntro() {
 
 
 /* =========================================
-   MÚSICA AMBIENTAL DEL LAVABO
+   MÚSICA AMBIENTAL ORIGINAL
 ========================================= */
 
 function startBathroomMusic() {
@@ -186,17 +573,18 @@ function startBathroomMusic() {
 
     }).catch(error => {
         bathroomStarted = false;
-        console.warn("No se pudo iniciar fondo_lavabo.mp3:", error);
+        console.error("No se pudo iniciar fondo_lavabo.mp3:", error);
     });
 }
 
 
 /* =========================================
-   MÚSICA DE LECTURA Y SONIDO DE PÁGINA
+   MÚSICA DE LECTURA
 ========================================= */
 
-// La música comienza justo cuando termina el sonido de página.
-// No depende de que una viñeta esté visible ni de otro gesto posterior.
+// La música empieza al terminar sonido_pagina.wav.
+// Se reproduce desde el evento ended del audio, no desde un
+// IntersectionObserver ni desde un gesto posterior del lector.
 
 function startReadingMusic() {
 
@@ -221,33 +609,26 @@ function startReadingMusic() {
 
     music.currentTime = 0;
 
-    readingMusicRequested = true;
-
     music.play().then(() => {
-        readingMusicRequested = false;
         updateReadingMusicVolume();
         console.info("musiquita.mp3 iniciada después del sonido de página.");
     }).catch(error => {
-        readingMusicRequested = false;
         console.warn("No se pudo iniciar musiquita.mp3:", error);
     });
 }
 
 
-// Cuando termina el sonido de página, empieza la música.
-pageSound.addEventListener("ended", () => {
-    startReadingMusic();
-});
+/* =========================================
+   SONIDO DE PASO DE PÁGINA
+========================================= */
 
-
-// También recuperamos la música si el sonido de página no puede reproducirse.
 function playPageSound(page) {
 
     if (pageSoundPending.has(page)) return;
 
     pageSoundPending.add(page);
 
-    // La música se detiene durante el sonido de página.
+    // La música se pausa mientras se escucha el sonido de página.
     music.pause();
 
     pageSound.pause();
@@ -256,14 +637,22 @@ function playPageSound(page) {
     pageSound.play().then(() => {
         pageSoundPending.delete(page);
     }).catch(error => {
+
         pageSoundPending.delete(page);
+
         console.warn("No se pudo reproducir sonido_pagina.wav:", error);
+
+        // Si el sonido de página falla, intentamos que la música
+        // no se quede detenida.
         startReadingMusic();
     });
 }
 
-const pageSoundPending = new WeakSet();
-const pageSoundVisible = new WeakSet();
+
+// Justo cuando termina el sonido de página empieza musiquita.mp3.
+pageSound.addEventListener("ended", () => {
+    startReadingMusic();
+});
 
 
 /* =========================================
@@ -277,11 +666,14 @@ const pageSoundObserver = new IntersectionObserver((entries) => {
         const page = entry.target;
 
         if (entry.isIntersecting && !pageSoundVisible.has(page)) {
+
             pageSoundVisible.add(page);
             playPageSound(page);
 
         } else if (!entry.isIntersecting) {
+
             pageSoundVisible.delete(page);
+
         }
 
     });
@@ -315,8 +707,10 @@ const musicObserver = new IntersectionObserver((entries) => {
 
 
 [trapichas1, trapichas2].forEach(page => {
+
     pageSoundObserver.observe(page);
     musicObserver.observe(page);
+
 });
 
 
@@ -352,21 +746,26 @@ function updateReadingMusicVolume() {
 
 
 /* =========================================
-   INICIO DE MÚSICA SI EL NAVEGADOR LA BLOQUEA
+   REINTENTO SI EL NAVEGADOR BLOQUEA EL AUDIO
 ========================================= */
 
-// Algunos navegadores pueden rechazar la reproducción automática.
-// Si ocurre, volvemos a intentarlo en el siguiente gesto del lector.
+// Si el navegador bloquea la reproducción automática,
+// se vuelve a intentar cuando el lector toca o interactúa.
 
 function retryReadingMusicFromGesture() {
 
     if (!introFinished || doorStarted) return;
 
     if (finalStarted) {
+
         if (music.paused) {
             music.currentTime = 0;
-            safePlay(music, "musiquita.mp3");
+
+            music.play().catch(error => {
+                console.warn("No se pudo iniciar la música final:", error);
+            });
         }
+
         return;
     }
 
@@ -433,7 +832,7 @@ window.addEventListener("scroll", () => {
 
 
 /* =========================================
-   BLOQUEO DEL DESPLAZAMIENTO
+   BLOQUEO SEGURO DEL DESPLAZAMIENTO
 ========================================= */
 
 function lockScroll() {
@@ -442,6 +841,7 @@ function lockScroll() {
 
     document.body.style.top = `-${lockedScrollY}px`;
     document.body.classList.add("door-lock");
+
 }
 
 
@@ -470,6 +870,7 @@ function unlockScrollAtVignette7() {
         });
 
     });
+
 }
 
 
@@ -503,7 +904,9 @@ function startDoorScene() {
     knockSound.currentTime = 0;
     knockSound.volume = 1;
 
-    safePlay(knockSound, "PicarPuerta.mp3");
+    knockSound.play().catch(error => {
+        console.error("Error en PicarPuerta:", error);
+    });
 
     setTimeout(() => {
 
@@ -511,13 +914,18 @@ function startDoorScene() {
         doorImage.src = "assets/vineta6.png";
 
         requestAnimationFrame(() => {
+
             requestAnimationFrame(() => {
+
                 doorImage.classList.add("visible");
                 doorReady = true;
+
             });
+
         });
 
     }, 6000);
+
 }
 
 
@@ -538,15 +946,20 @@ doorStage.addEventListener("click", () => {
     knockSound.currentTime = 0;
 
     openDoorSound.currentTime = 0;
-    safePlay(openDoorSound, "AbrirPuerta.mp3");
+
+    openDoorSound.play().catch(error => {
+        console.error("Error en AbrirPuerta:", error);
+    });
 
     doorTransitionImage.classList.remove("visible");
     doorTransitionImage.src = "assets/vineta6_0.png";
 
     requestAnimationFrame(() => {
+
         requestAnimationFrame(() => {
             doorTransitionImage.classList.add("visible");
         });
+
     });
 
     setTimeout(() => {
@@ -563,12 +976,13 @@ doorStage.addEventListener("click", () => {
 
 
 /* =========================================
-   RECOLOCAR EL SCROLL
+   RECOLOCAR EL SCROLL SIN MOSTRAR EL CAMBIO
 ========================================= */
 
 function repositionAndRelockAtVignette6_1() {
 
     document.body.classList.remove("door-lock");
+
     document.body.style.top = "";
     document.body.style.position = "";
     document.body.style.width = "";
@@ -594,6 +1008,7 @@ function repositionAndRelockAtVignette6_1() {
         });
 
     });
+
 }
 
 
@@ -606,6 +1021,7 @@ function finishDoorScene() {
     if (!doorOpened) return;
 
     vignette6_1.classList.add("revealed");
+
     doorStage.classList.add("fading");
     doorNotice.classList.add("visible");
 
@@ -615,6 +1031,7 @@ function finishDoorScene() {
         doorTransitionImage.classList.remove("visible");
 
         document.body.classList.remove("door-lock");
+
         document.body.style.top = "";
         document.body.style.position = "";
         document.body.style.width = "";
@@ -631,16 +1048,17 @@ function finishDoorScene() {
         doorOpened = false;
 
     }, 850);
+
 }
 
 
 /* =========================================
-   MÚSICA AL LLEGAR A LA VIÑETA 11
+   DETECCIÓN DE LA VIÑETA 11
 ========================================= */
 
-// No pausamos la pista aquí: la dejamos preparada para el final.
-// Así no dependemos de que el navegador permita iniciar audio
-// desde el callback de un IntersectionObserver.
+// Al llegar a la viñeta 11 bajamos la música a cero,
+// pero no la reiniciamos ni la detenemos.
+// Así puede continuar en la imagen final.
 
 const vignette11Observer = new IntersectionObserver((entries) => {
 
@@ -704,20 +1122,16 @@ function startFinalSequence() {
 
     music.loop = true;
 
-    // La música normalmente ya estará reproduciéndose desde la lectura.
-    // Si el navegador la había bloqueado, se intenta iniciar aquí.
+    // Si la música ya está sonando, continúa.
+    // Si el navegador la había bloqueado, intentamos iniciarla.
     if (music.paused) {
+
         music.currentTime = 0;
 
-        music.play().then(() => {
-            updateFinalMusicVolume();
-        }).catch(error => {
-            console.warn(
-                "El navegador ha bloqueado la música final. " +
-                "Se volverá a intentar al tocar la pantalla.",
-                error
-            );
+        music.play().catch(error => {
+            console.warn("No se pudo iniciar la música final:", error);
         });
+
     }
 
     updateFinalMusicVolume();
@@ -746,7 +1160,7 @@ function updateFinalMusicVolume() {
 
 
 /* =========================================
-   ACTUALIZACIÓN AL DESPLAZARSE
+   ACTUALIZACIÓN DEL VOLUMEN AL DESPLAZARSE
 ========================================= */
 
 window.addEventListener("scroll", () => {
@@ -819,4 +1233,8 @@ endObserver.observe(endSentinel);
 /* =========================================
    FIN DEL SCRIPT
 ========================================= */
+
 </script>
+
+</body>
+</html>
