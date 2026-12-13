@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -458,6 +459,8 @@ let endScreenTimer = null;
 
 let musicStoppedAtVignette11 = false;
 
+let vignette11FadeTimer = null;
+
 const FINAL_MUSIC_MAX_VOLUME = 0.15 * 1.30;
 
 const pageSoundPending = new WeakSet();
@@ -583,16 +586,16 @@ function startBathroomMusic() {
 ========================================= */
 
 // La música empieza al terminar sonido_pagina.wav.
-// Se reproduce desde el evento ended del audio, no desde un
-// IntersectionObserver ni desde un gesto posterior del lector.
+// Esto funciona tanto en Trapichas1 como en Trapichas2.
+// Se permite iniciar después de la escena de la puerta.
 
 function startReadingMusic() {
 
-    if (!introFinished || doorStarted || finalStarted) return;
+    if (!introFinished || finalStarted) return;
     if (musicStoppedAtVignette11) return;
 
     music.loop = true;
-    music.volume = 0.15;
+    music.volume = 0.25;
 
     introMusic.pause();
     bathroomMusic.pause();
@@ -642,7 +645,7 @@ function playPageSound(page) {
 
         console.warn("No se pudo reproducir sonido_pagina.wav:", error);
 
-        // Si el sonido de página falla, intentamos que la música
+        // Si el sonido falla, intentamos que la música
         // no se quede detenida.
         startReadingMusic();
     });
@@ -650,6 +653,8 @@ function playPageSound(page) {
 
 
 // Justo cuando termina el sonido de página empieza musiquita.mp3.
+// Se aplica a las dos páginas Trapichas.
+
 pageSound.addEventListener("ended", () => {
     startReadingMusic();
 });
@@ -718,10 +723,12 @@ function updateReadingMusicVolume() {
 
     if (finalStarted || music.paused) return;
 
-    if (musicStoppedAtVignette11) {
-        music.volume = 0;
-        return;
-    }
+    // IMPORTANTE:
+    // Cuando comienza el fundido de la viñeta 11,
+    // este cálculo deja de modificar el volumen.
+    // Así no interrumpe el fundido progresivo.
+
+    if (musicStoppedAtVignette11) return;
 
     const page2Top =
         trapichas2.getBoundingClientRect().top + window.scrollY;
@@ -748,9 +755,6 @@ function updateReadingMusicVolume() {
 /* =========================================
    REINTENTO SI EL NAVEGADOR BLOQUEA EL AUDIO
 ========================================= */
-
-// Si el navegador bloquea la reproducción automática,
-// se vuelve a intentar cuando el lector toca o interactúa.
 
 function retryReadingMusicFromGesture() {
 
@@ -1056,21 +1060,51 @@ function finishDoorScene() {
    DETECCIÓN DE LA VIÑETA 11
 ========================================= */
 
-// Al llegar a la viñeta 11 bajamos la música a cero,
-// pero no la reiniciamos ni la detenemos.
-// Así puede continuar en la imagen final.
+// Al aparecer la viñeta 11,
+// musiquita.mp3 baja progresivamente a cero.
+// El fundido dura 3 segundos.
+// La música no se pausa ni se reinicia.
 
 const vignette11Observer = new IntersectionObserver((entries) => {
 
     entries.forEach(entry => {
 
-        if (entry.isIntersecting) {
+        if (entry.isIntersecting && !musicStoppedAtVignette11) {
 
             musicStoppedAtVignette11 = true;
 
-            if (!music.paused) {
-                music.volume = 0;
+            // Evitamos duplicar fundidos.
+            if (vignette11FadeTimer) {
+                clearInterval(vignette11FadeTimer);
             }
+
+            const startVolume = music.volume;
+
+            const duration = 3000;
+            const steps = 60;
+            const interval = duration / steps;
+
+            let step = 0;
+
+            vignette11FadeTimer = setInterval(() => {
+
+                step++;
+
+                music.volume = Math.max(
+                    0,
+                    startVolume * (1 - step / steps)
+                );
+
+                if (step >= steps) {
+
+                    music.volume = 0;
+
+                    clearInterval(vignette11FadeTimer);
+                    vignette11FadeTimer = null;
+
+                }
+
+            }, interval);
 
         }
 
@@ -1124,6 +1158,7 @@ function startFinalSequence() {
 
     // Si la música ya está sonando, continúa.
     // Si el navegador la había bloqueado, intentamos iniciarla.
+
     if (music.paused) {
 
         music.currentTime = 0;
