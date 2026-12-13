@@ -69,7 +69,7 @@ img {
     opacity: 0;
 }
 
-/* VIÑETA 1 */
+/* VInETA 1 */
 
 #vignette1 {
     display: block;
@@ -98,7 +98,7 @@ img {
     opacity: 1;
 }
 
-/* VIÑETAS 2 Y 3 */
+/* VInETAS 2 Y 3 */
 
 #vignettesRow {
     display: flex;
@@ -127,6 +127,7 @@ img {
 
 /* ESCENA DE LA PUERTA */
 
+/* La 6_1 conserva su espacio real debajo de la 5, aunque aún no se vea. */
 #vignette6_1.door-underlay {
     visibility: hidden;
 }
@@ -172,6 +173,7 @@ img {
     opacity: 1;
 }
 
+/* La 6_0 se superpone a la 6 y entra mediante un fundido cruzado. */
 #doorTransitionImage {
     position: absolute;
     inset: 0;
@@ -205,7 +207,7 @@ img {
     opacity: 1;
 }
 
-/* PUNTO FINAL */
+/* PUNTO FINAL DE LA LECTURA */
 
 #endSentinel {
     display: block;
@@ -267,8 +269,13 @@ img {
      alt="Baja para continuar">
 
 <div id="vignettesRow">
-    <img src="assets/vineta2.png" alt="Segunda vineta">
-    <img src="assets/vineta3.png" alt="Tercera vineta">
+
+    <img src="assets/vineta2.png"
+         alt="Segunda vineta">
+
+    <img src="assets/vineta3.png"
+         alt="Tercera vineta">
+
 </div>
 
 <img id="vignette4"
@@ -289,6 +296,7 @@ img {
      src="assets/vineta5.png"
      alt="Quinta vineta">
 
+<!-- La 6_1 reserva su sitio en el recorrido, oculta hasta el final de la escena. -->
 <img id="vignette6_1"
      class="fullPage door-underlay"
      src="assets/vineta6_1.png"
@@ -354,6 +362,7 @@ img {
      src="assets/que%20hi%20farem%21.png"
      alt="Que hi farem">
 
+<!-- Este punto marca el final real de la lectura. -->
 <div id="endSentinel" aria-hidden="true"></div>
 
 <div id="endScreen">
@@ -407,6 +416,10 @@ const introMusic = document.getElementById("introMusic");
 const lightSound = document.getElementById("lightSound");
 const bathroomMusic = document.getElementById("bathroomMusic");
 
+bathroomMusic.addEventListener("error", () => {
+    console.error("Error cargando fondo_lavabo.mp3:", bathroomMusic.currentSrc || bathroomMusic.src, bathroomMusic.error);
+});
+
 const scrollNotice = document.getElementById("scrollNotice");
 
 const trapichas1 = document.getElementById("trapichas1");
@@ -414,6 +427,10 @@ const trapichas2 = document.getElementById("trapichas2");
 
 const pageSound = document.getElementById("pageSound");
 const music = document.getElementById("music");
+
+music.addEventListener("error", () => {
+    console.error("Error cargando musiquita.mp3:", music.currentSrc || music.src, music.error);
+});
 
 const vignette5 = document.getElementById("vignette5");
 const vignette6_1 = document.getElementById("vignette6_1");
@@ -432,6 +449,14 @@ const finalImage = document.getElementById("finalImage");
 const endSentinel = document.getElementById("endSentinel");
 const endScreen = document.getElementById("endScreen");
 
+// Diagnóstico útil en alojamiento web: las rutas distinguen mayúsculas
+// y minúsculas. Si un archivo falta o no se puede descargar, queda registrado.
+document.querySelectorAll("audio, video").forEach(media => {
+    media.addEventListener("error", () => {
+        console.error("Error cargando recurso multimedia:", media.currentSrc || media.src);
+    });
+});
+
 
 /* =========================================
    ESTADOS
@@ -439,7 +464,6 @@ const endScreen = document.getElementById("endScreen");
 
 let started = false;
 let introFinished = false;
-
 let bathroomStarted = false;
 let bathroomTimerStarted = false;
 let bathroomFadeTimer = null;
@@ -449,13 +473,19 @@ let doorReady = false;
 let doorOpened = false;
 
 let lockedScrollY = 0;
+let vignette7DocumentY = 0;
+
+let pageSoundPlayed = new WeakSet();
+let activeMusicPages = new Set();
 
 let finalStarted = false;
+let musicStoppedAtVignette11 = false;
+let musicStoppedAtVignette5 = false;
 let finalMusicStarted = false;
 let endScreenShown = false;
 let endScreenTimer = null;
 
-const FINAL_MUSIC_MAX_VOLUME = 0.195;
+const FINAL_MUSIC_MAX_VOLUME = 0.15 * 1.30;
 
 
 /* =========================================
@@ -465,16 +495,15 @@ const FINAL_MUSIC_MAX_VOLUME = 0.195;
 screensaver.addEventListener("click", () => {
 
     if (started) return;
-
     started = true;
 
+    // El ambiente del lavabo empieza desde el primer click.
     startBathroomMusic();
 
     introVideo.style.display = "block";
     introVideo.classList.remove("fading");
 
     lightSound.currentTime = 0;
-
     lightSound.play().catch(error => {
         console.warn("No se pudo reproducir sonidoluz.mp3:", error);
     });
@@ -482,24 +511,22 @@ screensaver.addEventListener("click", () => {
     introMusic.volume = 0.7;
     introMusic.currentTime = 0;
 
-    introMusic.play().catch(error => {
+    const introMusicPromise = introMusic.play();
+
+    introMusicPromise.catch(error => {
         console.warn("No se pudo reproducir intro_music.mp3:", error);
     });
 
     introVideo.currentTime = 0;
 
-    introVideo.play().then(() => {
+    const introVideoPromise = introVideo.play();
 
+    introVideoPromise.then(() => {
         screensaver.classList.add("hidden");
-
     }).catch(error => {
-
         console.error("No se pudo reproducir Intro.mp4:", error);
-
         screensaver.classList.add("hidden");
-
         finishIntro();
-
     });
 
 });
@@ -539,13 +566,9 @@ function finishIntro() {
 
 function startBathroomMusic() {
 
-    if (finalStarted ||
-        (!bathroomMusic.paused && !bathroomMusic.ended)) {
-        return;
-    }
+    if (finalStarted || (!bathroomMusic.paused && !bathroomMusic.ended)) return;
 
     introMusic.pause();
-
     bathroomMusic.pause();
     bathroomMusic.currentTime = 0;
     bathroomMusic.volume = 0;
@@ -553,11 +576,9 @@ function startBathroomMusic() {
     const playPromise = bathroomMusic.play();
 
     if (!playPromise || typeof playPromise.then !== "function") {
-
         bathroomStarted = true;
         bathroomTimerStarted = true;
         bathroomMusic.volume = 0.1;
-
         return;
     }
 
@@ -566,9 +587,7 @@ function startBathroomMusic() {
         bathroomStarted = true;
         bathroomTimerStarted = true;
 
-        if (bathroomFadeTimer) {
-            clearInterval(bathroomFadeTimer);
-        }
+        if (bathroomFadeTimer) clearInterval(bathroomFadeTimer);
 
         let volume = 0;
 
@@ -582,9 +601,7 @@ function startBathroomMusic() {
             volume = Math.min(volume + 0.01, 0.1);
             bathroomMusic.volume = volume;
 
-            if (volume >= 0.1) {
-                clearInterval(fadeIn);
-            }
+            if (volume >= 0.1) clearInterval(fadeIn);
 
         }, 40);
 
@@ -636,39 +653,34 @@ function playPageSound(page) {
 
 
 /* =========================================
-   MÚSICA DESPUÉS DE CADA SONIDO DE PÁGINA
+   MÚSICA DE LECTURA
 ========================================= */
 
-// IMPORTANTE:
-// Este evento funciona tanto para Trapichas1 como para Trapichas2.
-// Cada vez que termina sonido_pagina.wav, empieza musiquita.mp3.
+// La música empieza después del sonido de cada página.
+// En Trapichas2 también empieza en cuanto la imagen aparece en pantalla.
 
-pageSound.addEventListener("ended", () => {
-
-    if (!introFinished || doorStarted || finalStarted) return;
-
-    startReadingMusic();
-
-});
-
-
-function startReadingMusic() {
+function startReadingMusic(restart = false) {
 
     if (!introFinished || doorStarted || finalStarted) return;
+
+    // Si ya está sonando, no la reiniciamos al aparecer Trapichas2.
+    if (!music.paused && !restart) {
+        updateReadingMusicVolume();
+        return;
+    }
 
     music.loop = true;
 
-    // Reinicia la música después de cada sonido de página.
-    music.pause();
-    music.currentTime = 0;
+    if (restart || music.paused) {
+        music.currentTime = 0;
+    }
 
     updateReadingMusicVolume();
 
     music.play().then(() => {
 
         updateReadingMusicVolume();
-
-        console.info("musiquita.mp3 reproduciéndose.");
+        console.info("musiquita.mp3 iniciada.");
 
     }).catch(error => {
 
@@ -677,6 +689,17 @@ function startReadingMusic() {
     });
 
 }
+
+
+// Al terminar cada sonido de página vuelve a arrancar musiquita.mp3.
+
+pageSound.addEventListener("ended", () => {
+
+    if (!introFinished || doorStarted || finalStarted) return;
+
+    startReadingMusic(true);
+
+});
 
 
 /* =========================================
@@ -706,45 +729,45 @@ const pageSoundObserver = new IntersectionObserver((entries) => {
     threshold: 0.05
 });
 
+[trapichas1, trapichas2].forEach(page => {
+    pageSoundObserver.observe(page);
+});
+
 
 /* =========================================
-   DETECCIÓN DE LAS PÁGINAS CON MÚSICA
+   INICIO AUTOMÁTICO AL APARECER TRAPICHAS2
 ========================================= */
 
-const musicObserver = new IntersectionObserver((entries) => {
+const trapichas2MusicObserver = new IntersectionObserver((entries) => {
 
     entries.forEach(entry => {
 
-        updateReadingMusicVolume();
+        if (entry.isIntersecting && introFinished && !doorStarted && !finalStarted) {
+
+            // En cuanto Trapichas2 aparece, empieza la música.
+            startReadingMusic(false);
+
+        }
 
     });
 
 }, {
-    threshold: 0
+    threshold: 0.01
 });
 
-
-[trapichas1, trapichas2].forEach(page => {
-
-    pageSoundObserver.observe(page);
-    musicObserver.observe(page);
-
-});
+trapichas2MusicObserver.observe(trapichas2);
 
 
 /* =========================================
-   REINTENTO DE REPRODUCCIÓN
+   REINTENTO DESDE GESTO DEL LECTOR
 ========================================= */
 
-// Algunos navegadores bloquean la reproducción automática
-// al terminar un sonido. Si ocurre, se vuelve a intentar
-// directamente cuando el lector toca o interactúa con la página.
-//
-// También funciona en el tramo final.
+// Si el navegador bloquea el inicio automático, se vuelve a intentar
+// cuando el lector toca, hace clic o usa las teclas de navegación.
 
 function retryReadingMusicFromGesture() {
 
-    if (!introFinished || doorStarted || !music.paused) return;
+    if (!introFinished || doorStarted || finalStarted || !music.paused) return;
 
     const viewportHeight = window.innerHeight;
 
@@ -756,81 +779,35 @@ function retryReadingMusicFromGesture() {
 
     });
 
-    const finalIsVisible =
-        finalStarted ||
-        (() => {
-            const rect = finalImage.getBoundingClientRect();
-            return rect.bottom > 0 && rect.top < viewportHeight;
-        })();
+    if (!visiblePage) return;
 
-    if (!visiblePage && !finalIsVisible) return;
-
-    music.loop = true;
-
-    if (finalStarted) {
-
-        updateFinalMusicVolume();
-
-    } else {
-
-        updateReadingMusicVolume();
-
-    }
-
-    music.play().then(() => {
-
-        if (finalStarted) {
-            updateFinalMusicVolume();
-        } else {
-            updateReadingMusicVolume();
-        }
-
-        console.info("musiquita.mp3 iniciada mediante interacción.");
-
-    }).catch(error => {
-
-        console.warn("No se pudo iniciar musiquita.mp3:", error);
-
-    });
+    startReadingMusic(false);
 
 }
 
+document.addEventListener("pointerdown", retryReadingMusicFromGesture, true);
 
-document.addEventListener(
-    "pointerdown",
-    retryReadingMusicFromGesture,
-    true
-);
-
-document.addEventListener(
-    "touchstart",
-    retryReadingMusicFromGesture,
-    {
-        capture: true,
-        passive: true
-    }
-);
+document.addEventListener("touchstart", retryReadingMusicFromGesture, {
+    capture: true,
+    passive: true
+});
 
 document.addEventListener("keydown", event => {
 
-    if ([
-        "ArrowDown",
-        "PageDown",
-        " ",
-        "ArrowUp",
-        "PageUp"
-    ].includes(event.key)) {
-
+    if (["ArrowDown", "PageDown", " ", "ArrowUp", "PageUp"].includes(event.key)) {
         retryReadingMusicFromGesture();
-
     }
 
 }, true);
 
 
 /* =========================================
-   VOLUMEN DE LA MÚSICA DURANTE LA LECTURA
+   VOLUMEN: BAJADA PROGRESIVA HASTA VINETA11
 ========================================= */
+
+function updateMusic() {
+    updateReadingMusicVolume();
+}
 
 function updateReadingMusicVolume() {
 
@@ -839,20 +816,15 @@ function updateReadingMusicVolume() {
     const page2Top =
         trapichas2.getBoundingClientRect().top + window.scrollY;
 
-    const page2Height =
-        trapichas2.getBoundingClientRect().height;
-
     const vignette11Top =
         vignette11.getBoundingClientRect().top + window.scrollY;
 
-    const page2Mid = page2Top + page2Height / 2;
-
-    // El volumen es del 15% al comienzo de Trapichas2
-    // y desciende gradualmente hasta cero en la viñeta 11.
+    // Empieza al 15% cuando Trapichas2 entra en pantalla
+    // y baja progresivamente hasta llegar a cero en la viñeta 11.
 
     const progress = Math.max(0, Math.min(1,
-        (window.scrollY - page2Mid) /
-        Math.max(1, vignette11Top - page2Mid)
+        (window.scrollY - page2Top) /
+        Math.max(1, vignette11Top - page2Top)
     ));
 
     music.volume = 0.15 * (1 - progress);
@@ -860,9 +832,23 @@ function updateReadingMusicVolume() {
 }
 
 
-function updateMusic() {
-    updateReadingMusicVolume();
-}
+// Actualizar el volumen mientras se desplaza el lector.
+
+window.addEventListener("scroll", () => {
+
+    if (!finalStarted) {
+        updateReadingMusicVolume();
+    }
+
+}, { passive: true });
+
+window.addEventListener("resize", () => {
+
+    if (!finalStarted) {
+        updateReadingMusicVolume();
+    }
+
+});
 
 
 /* =========================================
@@ -880,14 +866,16 @@ window.addEventListener("scroll", () => {
         window.scrollY + window.innerHeight;
 
     if (screenBottom >= vignette5Bottom - 2) {
+
         startDoorScene();
+
     }
 
 }, { passive: true });
 
 
 /* =========================================
-   BLOQUEO DEL DESPLAZAMIENTO
+   BLOQUEO SEGURO DEL DESPLAZAMIENTO
 ========================================= */
 
 function lockScroll() {
@@ -951,6 +939,8 @@ function startDoorScene() {
     lockScroll();
 
     scrollNotice.classList.remove("visible");
+
+    activeMusicPages.clear();
 
     music.pause();
     music.currentTime = 0;
@@ -1032,7 +1022,7 @@ doorStage.addEventListener("click", () => {
 
 
 /* =========================================
-   RECOLOCAR EL SCROLL
+   RECOLOCAR EL SCROLL SIN MOSTRAR EL CAMBIO
 ========================================= */
 
 function repositionAndRelockAtVignette6_1() {
@@ -1103,20 +1093,16 @@ function finishDoorScene() {
 
         doorOpened = false;
 
-        // CORRECCIÓN PRINCIPAL:
-        // La escena de la puerta ya ha terminado.
-        // Reactivamos la lectura para que Trapichas2
-        // pueda reproducir su sonido y su música.
-        doorStarted = false;
-
     }, 850);
 
 }
 
 
 /* =========================================
-   VIÑETA 11: VOLUMEN A CERO
+   MÚSICA Y RITMO DEL TRAMO FINAL
 ========================================= */
+
+// Al entrar en la viñeta 11 la música anterior ya está a volumen cero.
 
 const vignette11Observer = new IntersectionObserver((entries) => {
 
@@ -1124,6 +1110,7 @@ const vignette11Observer = new IntersectionObserver((entries) => {
 
         if (entry.isIntersecting) {
 
+            musicStoppedAtVignette11 = true;
             updateReadingMusicVolume();
 
         }
@@ -1137,13 +1124,8 @@ const vignette11Observer = new IntersectionObserver((entries) => {
 vignette11Observer.observe(vignette11);
 
 
-/* =========================================
-   MÚSICA DEL FINAL
-========================================= */
-
-// Al entrar en la imagen final, la música sigue sonando.
-// Si estaba pausada, se podrá recuperar mediante interacción
-// del lector gracias a retryReadingMusicFromGesture().
+// La música de cierre empieza al entrar en «que hi farem!».
+// Su volumen depende del avance vertical por la imagen.
 
 const finalObserver = new IntersectionObserver((entries) => {
 
@@ -1169,16 +1151,14 @@ function startFinalSequence() {
     finalStarted = true;
     finalMusicStarted = true;
 
-    if (bathroomFadeTimer) {
-        clearInterval(bathroomFadeTimer);
-    }
+    activeMusicPages.clear();
+
+    if (bathroomFadeTimer) clearInterval(bathroomFadeTimer);
 
     bathroomMusic.pause();
 
     music.loop = true;
 
-    // Si la música ya estaba sonando, continúa.
-    // Si estaba pausada, el siguiente gesto del lector la recupera.
     updateFinalMusicVolume();
 
 }
@@ -1206,10 +1186,6 @@ function updateFinalMusicVolume() {
 }
 
 
-/* =========================================
-   ACTUALIZAR VOLUMEN AL DESPLAZARSE
-========================================= */
-
 window.addEventListener("scroll", () => {
 
     if (finalStarted) {
@@ -1219,7 +1195,6 @@ window.addEventListener("scroll", () => {
     }
 
 }, { passive: true });
-
 
 window.addEventListener("resize", () => {
 
@@ -1236,15 +1211,16 @@ window.addEventListener("resize", () => {
    APARICIÓN DE LA PANTALLA FINAL
 ========================================= */
 
+// Al llegar al final, esperamos un segundo.
+// Si el lector se aleja antes, se cancela la aparición.
+
 const endObserver = new IntersectionObserver((entries) => {
 
     entries.forEach(entry => {
 
         if (entry.isIntersecting && !endScreenShown) {
 
-            if (endScreenTimer) {
-                clearTimeout(endScreenTimer);
-            }
+            if (endScreenTimer) clearTimeout(endScreenTimer);
 
             endScreenTimer = setTimeout(() => {
 
@@ -1257,11 +1233,7 @@ const endObserver = new IntersectionObserver((entries) => {
 
             }, 1000);
 
-        } else if (
-            !entry.isIntersecting &&
-            !endScreenShown &&
-            endScreenTimer
-        ) {
+        } else if (!entry.isIntersecting && !endScreenShown && endScreenTimer) {
 
             clearTimeout(endScreenTimer);
             endScreenTimer = null;
